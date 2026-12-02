@@ -1,3 +1,4 @@
+from abc import ABC, abstractmethod
 import csv
 import itertools
 import random
@@ -1436,11 +1437,39 @@ def _is_mask_supported(var_type):
     return var_type in {"Int", "String"} or BITVEC_RE.match(var_type) is not None
 
 
+class MaskStrategy(ABC):
+    """Strategia di generazione della maschera per un tipo di variabile (CR2, Strategy Pattern)."""
+
+    @abstractmethod
+    def create(self, lb, ub, coverage, delta, string_domain=None):
+        """Restituisce la maschera (lista di intervalli) per il dominio [lb, ub]."""
+
+
+class NumericMaskStrategy(MaskStrategy):
+    """Maschera per Int, BitVec e per ogni tipo diverso da String."""
+
+    def create(self, lb, ub, coverage, delta, string_domain=None):
+        return create_mask_with_coverage(lb, ub, target_coverage=coverage, delta=delta)
+
+
+class StringMaskStrategy(MaskStrategy):
+    """Maschera per String: passa da _create_string_interval_mask (cercata per nome a ogni chiamata)."""
+
+    def create(self, lb, ub, coverage, delta, string_domain=None):
+        return _create_string_interval_mask(lb, ub, coverage, delta, string_domain=string_domain)
+
+
+_MASK_STRATEGIES = {"String": StringMaskStrategy()}
+_DEFAULT_MASK_STRATEGY = NumericMaskStrategy()
+
+
+def _mask_strategy_for(var_type):
+    return _MASK_STRATEGIES.get(var_type, _DEFAULT_MASK_STRATEGY)
+
+
 def _create_mask_for_type(var_type, lb, ub, coverage, delta, string_domain=None):
     string_domain = string_domain or _get_string_domain_config(54)
-    if var_type == "String":
-        return _create_string_interval_mask(lb, ub, coverage, delta, string_domain=string_domain)
-    return create_mask_with_coverage(lb, ub, target_coverage=coverage, delta=delta)
+    return _mask_strategy_for(var_type).create(lb, ub, coverage, delta, string_domain=string_domain)
 
 
 def _mask_iteration_count(mask, var_type):

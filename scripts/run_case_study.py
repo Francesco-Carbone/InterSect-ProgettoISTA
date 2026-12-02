@@ -8,8 +8,8 @@ Script di orchestrazione ed esecuzione per i casi studio.
 Carica la mappatura delle variabili libere da un file CSV di configurazione e 
 scansiona i file SMT-LIB di test. 
 Per ciascun file, verifica l'esistenza di risultati precedenti ed esegue in parallelo 
-il campionatore guidato da intervalli (intervalGuidedSampler) e una baseline 
-basata su Z3 (z3_baseline_sampler) gestendo l'isolamento dei processi e i timeout.
+il campionatore guidato da intervalli (IntervalGuidedStrategy) e una baseline 
+basata su Z3 (Z3BaselineStrategy), scelti tramite il Strategy Pattern (CR2), gestendo l'isolamento dei processi e i timeout.
 """
 
 import csv
@@ -18,7 +18,7 @@ import multiprocessing
 import logging
 from smt_utils import extract_free_vars_with_type_from_smt2_file
 from solver_utils import select_free_vars
-from solver_utils_typed import intervalGuidedSampler, z3_baseline_sampler
+from sampling_strategies import IntervalGuidedStrategy, SamplingContext, Z3BaselineStrategy
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -87,24 +87,23 @@ def run_case_study(coverage: int) -> int:
         if interval_result_csv.exists():
             print(f"Skipping {smt_filepath.name} at coverage {coverage}: already processed.")
         else:
-            intervalGuidedSampler(
-                smt_filepath,
-                free_vars=free_vars,
-                theta=DEFAULT_THETA,
-                coverage=coverage,
-                delta=DEFAULT_DELTA,
-                U=2**256 - 1,
-                timeout=DEFAULT_TIMEOUT,
-                threads=DEFAULT_THREADS,
-                results_suffix=DEFAULT_RESULTS_SUFFIX,
-            )
+            SamplingContext(
+                IntervalGuidedStrategy(
+                    theta=DEFAULT_THETA,
+                    coverage=coverage,
+                    delta=DEFAULT_DELTA,
+                    U=2**256 - 1,
+                    threads=DEFAULT_THREADS,
+                    results_suffix=DEFAULT_RESULTS_SUFFIX,
+                )
+            ).run(smt_filepath, free_vars=free_vars, timeout=DEFAULT_TIMEOUT)
 
         baseline_csv = baseline_result_csv_path(smt_filepath)
         if baseline_csv.exists():
             print(f"Skipping {smt_filepath.name} baseline: already processed.")
         else:
             p = multiprocessing.Process(
-                target=z3_baseline_sampler,
+                target=SamplingContext(Z3BaselineStrategy()).run,
                 args=(smt_filepath,),
                 kwargs={
                     "free_vars": free_vars,

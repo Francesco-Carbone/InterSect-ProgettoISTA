@@ -4,6 +4,7 @@ from scipy.stats import ks_2samp, kstest, mannwhitneyu
 from tqdm.auto import tqdm
 
 from smt_utils import (
+    merge_intervals,
     _strip_smt2_commands_2,
     expand_multiset,
     index_to_string,
@@ -649,20 +650,7 @@ def create_string_mask_with_coverage(min_value, max_value, target_coverage, numS
         intervals = std_generator(min_value, max_value, band_width, min_intervals, cardinality)
         
         # ---- Merge intervals ----
-        intervals.sort(key=lambda x: x[0])
-        merged = []
-
-        for interval in intervals:
-            if not merged:
-                merged.append(interval)
-            else:
-                last_start, last_end = merged[-1]
-                curr_start, curr_end = interval
-
-                if curr_start <= last_end:  # overlap
-                    merged[-1] = (last_start, max(last_end, curr_end))
-                else:
-                    merged.append(interval)
+        merged = merge_intervals(intervals)
         # ---- Calculate mask coverage ----
         mask_coverage = sum(e - s for s,e in merged)/(max_value - min_value)
         mask_coverage = mask_coverage*100
@@ -717,20 +705,7 @@ def create_mask_with_coverage(min_value, max_value, target_coverage, delta):
         intervals = std_generator(min_value, max_value, band_width, min_intervals, cardinality)
         
         # ---- Merge intervals ----
-        intervals.sort(key=lambda x: x[0])
-        merged = []
-
-        for interval in intervals:
-            if not merged:
-                merged.append(interval)
-            else:
-                last_start, last_end = merged[-1]
-                curr_start, curr_end = interval
-
-                if curr_start <= last_end:  # overlap
-                    merged[-1] = (last_start, max(last_end, curr_end))
-                else:
-                    merged.append(interval)
+        merged = merge_intervals(intervals)
         # ---- Calculate mask coverage ----
         mask_coverage = sum(e - s for s,e in merged)/(max_value - min_value)
         mask_coverage = mask_coverage*100
@@ -771,20 +746,7 @@ def create_mask(min_value, max_value, num_intervals, width):
     intervals = std_generator(min_value, max_value, width, num_intervals, cardinality)
     # print("Generating ...")
     # ---- Merge intervals ----
-    intervals.sort(key=lambda x: x[0])
-    merged = []
-
-    for interval in intervals:
-        if not merged:
-            merged.append(interval)
-        else:
-            last_start, last_end = merged[-1]
-            curr_start, curr_end = interval
-
-            if curr_start <= last_end:  # overlap
-                merged[-1] = (last_start, max(last_end, curr_end))
-            else:
-                merged.append(interval)
+    merged = merge_intervals(intervals)
     # ---- Calculate mask coverage ----
     mask_coverage = sum(e - s for s,e in merged)/(max_value - min_value)
     # print("Coverage: ", mask_coverage)

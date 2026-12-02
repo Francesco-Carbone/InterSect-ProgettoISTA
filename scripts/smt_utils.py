@@ -8,7 +8,8 @@ in solver_utils.py e solver_utils_typed.py, che le importano da qui.
 - parsing SMT-LIB: tokenizzazione, pulizia dei comandi, estrazione delle variabili libere tipizzate;
 - formattazione e normalizzazione di valori del modello (letterali SMT, stringhe);
 - conteggi e insiemi su intervalli (multiinsiemi, normalizzazione delle maschere);
-- codifica delle stringhe (indice -> stringa).
+- codifica delle stringhe (indice -> stringa);
+- fusione di intervalli sovrapposti (CR2, merge_intervals).
 """
 import re
 from collections import Counter
@@ -296,4 +297,30 @@ def _normalize_mask_intervals(mask, domain_lb, domain_ub):
             merged[-1] = (last_start, max(last_end, end))
         else:
             merged.append((start, end))
+    return merged
+
+
+def merge_intervals(intervals):
+    """
+    Fonde gli intervalli sovrapposti e restituisce la lista risultante (CR2).
+
+    Estratta dal blocco identico che era copiato in create_mask_with_coverage,
+    create_mask e create_string_mask_with_coverage. Come il blocco originale,
+    ordina `intervals` SUL POSTO: i chiamanti usano la lista ordinata dopo la fusione.
+    Gli intervalli adiacenti ma non sovrapposti (curr_start == last_end + 1) restano separati.
+    """
+    intervals.sort(key=lambda x: x[0])
+    merged = []
+
+    for interval in intervals:
+        if not merged:
+            merged.append(interval)
+        else:
+            last_start, last_end = merged[-1]
+            curr_start, curr_end = interval
+
+            if curr_start <= last_end:  # overlap
+                merged[-1] = (last_start, max(last_end, curr_end))
+            else:
+                merged.append(interval)
     return merged

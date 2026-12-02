@@ -1,5 +1,5 @@
 """
-Campagna di system test per intervalGuidedSampler.
+Campagna di system test per intervalGuidedSampler (tramite IntervalGuidedStrategy, CR2).
 
 Esempi (dalla radice del progetto o da qualsiasi cartella):
     python system_tests/run_system_tests.py --label baseline --runs 2
@@ -43,20 +43,23 @@ def run_worker(a):
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
 
-    from solver_utils_typed import intervalGuidedSampler
+    from sampling_strategies import IntervalGuidedStrategy, SamplingContext
 
     random.seed(a.seed)
     np.random.seed(a.seed)
-    intervalGuidedSampler(
+    SamplingContext(
+        IntervalGuidedStrategy(
+            theta=a.theta,
+            coverage=a.coverage,
+            delta=a.delta,
+            U=2**256 - 1,
+            threads=a.threads,
+            results_root=a.results_root,
+        )
+    ).run(
         str(resolve(a.file)),
-        theta=a.theta,
-        coverage=a.coverage,
-        delta=a.delta,
-        U=2**256 - 1,
         timeout=a.timeout,
-        threads=a.threads,
         num_samples=a.num_samples,
-        results_root=a.results_root,
     )
 
 
