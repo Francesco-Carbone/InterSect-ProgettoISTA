@@ -15,11 +15,11 @@ from unittest import mock
 import numpy as np
 import pytest
 
-import InterSect
-import sampling_strategies as ss
-import smt_utils as sm
-import solver_utils as su
-import solver_utils_typed as st
+import scripts.InterSect as InterSect
+import scripts.sampling_strategies as ss
+import scripts.smt_utils as sm
+import scripts.solver_utils as su
+import scripts.solver_utils_typed as st
 from helpers import count_status, csv_path, read_rows, seed_all
 
 ROOT = Path(__file__).resolve().parent.parent

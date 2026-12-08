@@ -14,9 +14,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import smt_utils as sm
-import solver_utils as su
-import solver_utils_typed as st
+import scripts.smt_utils as sm
+import scripts.solver_utils as su
+import scripts.solver_utils_typed as st
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = {"solver_utils": su, "solver_utils_typed": st, "smt_utils": sm}

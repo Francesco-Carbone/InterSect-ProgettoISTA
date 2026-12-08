@@ -8,8 +8,8 @@ from unittest import mock
 
 import pytest
 
-import solver_utils as su
-import solver_utils_typed as st
+import scripts.solver_utils as su
+import scripts.solver_utils_typed as st
 from helpers import mask_properties, seed_all
 
 

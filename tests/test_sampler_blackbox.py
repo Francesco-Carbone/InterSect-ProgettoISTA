@@ -8,7 +8,7 @@ import threading
 
 import pytest
 
-import solver_utils_typed as st
+import scripts.solver_utils_typed as st
 from helpers import count_status, csv_path, read_rows
 
 run = st.intervalGuidedSampler
