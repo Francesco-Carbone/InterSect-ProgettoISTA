@@ -35,7 +35,7 @@ class IntervalGuidedStrategy(SamplingStrategy):
 
     def __init__(self, theta=256, coverage=50, delta=0.0050, U=2**256 - 1, threads=None,
                  results_suffix="_interval_guided_sampler", results_root=None,
-                 use_recursive_string_helpers=False, string_order=None):
+                 use_recursive_string_helpers=False, string_order=None, mask_algorithm=None):
         self.theta = theta
         self.coverage = coverage
         self.delta = delta
@@ -45,11 +45,14 @@ class IntervalGuidedStrategy(SamplingStrategy):
         self.results_root = results_root
         self.use_recursive_string_helpers = use_recursive_string_helpers
         self.string_order = string_order
+        self.mask_algorithm = mask_algorithm
 
     def sample(self, smt_filepath, free_vars=None, timeout=None, output_filename=None, num_samples=None):
         kwargs = {}
         if self.string_order is not None:
             kwargs["string_order"] = self.string_order
+        if self.mask_algorithm is not None:
+            kwargs["mask_algorithm"] = self.mask_algorithm
         return _st.intervalGuidedSampler(
             smt_filepath,
             free_vars=free_vars,

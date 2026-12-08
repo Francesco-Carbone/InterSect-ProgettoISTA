@@ -14,6 +14,7 @@ e offre opzioni di esecuzione flessibili come il filtraggio forzato e la modalit
 import argparse
 from pathlib import Path
 
+from app_core import run_directory_study
 from generate_ranked_linear_smt import parse_int_expr
 
 
@@ -23,80 +24,38 @@ DEFAULT_RESULTS_ROOT = Path("benchmarks/solution_space_results")
 DEFAULT_UNIVERSE_UPPER_BOUND = 2**256 - 1
 
 
-def _iter_smt_files(benchmark_dir: Path) -> list[Path]:
-    return sorted(benchmark_dir.glob("*.smt2"))
-
-
-def _result_csv_path(
-    smt_path: Path,
-    coverage: int,
-    results_suffix: str,
-    results_root: Path | None,
-) -> Path:
-    parent_dir = results_root if results_root is not None else smt_path.parent.parent
-    results_dir = parent_dir / (
-        smt_path.parent.name + "_results" + results_suffix + "_cov" + str(coverage)
-    )
-    return results_dir / smt_path.with_suffix(".csv").name
-
-
 def run_solution_space_study(args: argparse.Namespace) -> int:
     if args.results_root is not None and str(args.results_root).lower() == "none":
         args.results_root = None
 
-    smt_files = _iter_smt_files(args.benchmark_dir)
-    if not smt_files:
+    result = run_directory_study(
+        args.benchmark_dir,
+        args.coverages,
+        dict(
+            theta=args.theta,
+            delta=args.delta,
+            U=args.universe_upper_bound,
+            timeout=600,
+            num_samples=100,
+            results_suffix=args.results_suffix,
+            results_root=args.results_root,
+            threads=args.threads,
+        ),
+        force=args.force,
+        dry_run=args.dry_run,
+        coverage_first=True,
+        results_suffix=args.results_suffix,
+        results_root=args.results_root,
+    )
+    if result is None:
         print(f"No SMT files found in {args.benchmark_dir}")
         return 0
 
-    planned = 0
-    executed = 0
-    skipped = 0
-
-    if args.dry_run:
-        sampler = None
-    else:
-        from solver_utils_typed import intervalGuidedSampler
-
-        sampler = intervalGuidedSampler
-
-    for coverage in args.coverages:
-        for smt_path in smt_files:
-            planned += 1
-            result_csv = _result_csv_path(
-                smt_path,
-                coverage,
-                args.results_suffix,
-                args.results_root,
-            )
-            if result_csv.exists() and not args.force:
-                print(f"Skipping {smt_path} at coverage {coverage}: already processed.")
-                skipped += 1
-                continue
-
-            if args.dry_run:
-                print(f"Would run {smt_path} at coverage {coverage} -> {result_csv}")
-                continue
-
-            sampler(
-                smt_path,
-                theta=args.theta,
-                coverage=coverage,
-                delta=args.delta,
-                U=args.universe_upper_bound,
-                timeout=600,
-                num_samples=100,
-                results_suffix=args.results_suffix,
-                results_root=args.results_root,
-                threads=args.threads,
-            )
-            executed += 1
-
-    print(f"Found formulas: {len(smt_files)}")
+    print(f"Found formulas: {result.found}")
     print(f"Coverage values: {list(args.coverages)}")
-    print(f"Planned runs: {planned}")
-    print(f"Executed runs: {executed}")
-    print(f"Skipped runs: {skipped}")
+    print(f"Planned runs: {result.planned}")
+    print(f"Executed runs: {result.executed}")
+    print(f"Skipped runs: {result.skipped}")
     if args.dry_run:
         print("Dry run only: InterSect was not executed.")
     return 0

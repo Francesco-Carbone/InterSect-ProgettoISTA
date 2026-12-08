@@ -21,8 +21,21 @@ SCRIPTS_DIR = PROJECT_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from app_core import (
+    InputError,
+    RunConfig,
+    build_strategy as build_config_strategy,
+    check_config,
+    errors_of,
+    run_sampling,
+    warnings_of,
+)
 from generate_ranked_linear_smt import parse_int_expr
-from sampling_strategies import STRATEGIES, SamplingContext, create_strategy
+from sampling_strategies import STRATEGIES
+from solver_utils_typed import mask_algorithm_names
+
+THREADS = 60
+CLI_OPTIONS = {"U": "--U", "mask_algorithm": "--mask-strategy"}
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -84,6 +97,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Sampling strategy (default: interval-guided).",
     )
     parser.add_argument(
+        "--mask-strategy",
+        choices=mask_algorithm_names(),
+        default=None,
+        help="Mask generation algorithm of the interval-guided strategy (default: coverage).",
+    )
+    parser.add_argument(
         "--free-var",
         dest="free_vars",
         nargs="+",
@@ -96,81 +115,48 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def config_from_args(args: argparse.Namespace) -> RunConfig:
+    """Traduce le opzioni della riga di comando nella configurazione condivisa con la GUI."""
+    return RunConfig(
+        file_path=args.file_path,
+        strategy=args.strategy,
+        theta=args.theta,
+        coverage=args.coverage,
+        delta=args.delta,
+        U=args.U,
+        timeout=args.timeout,
+        num_samples=args.num_samples,
+        threads=THREADS,
+        free_vars=args.free_vars,
+        mask_algorithm=args.mask_strategy,
+    )
+
+
+def _option_name(field: str) -> str:
+    return CLI_OPTIONS.get(field, "--" + field.replace("_", "-"))
+
+
 def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """Checks the options required by the chosen strategy and warns about ignored ones."""
-    if args.strategy == "z3-baseline":
-        ignored = [name for name in ("theta", "coverage", "U") if getattr(args, name) is not None]
-        if ignored:
-            print(f"[WARNING] Options ignored by z3-baseline: {', '.join('--' + n for n in ignored)}")
-        return
-    required = ["theta", "coverage", "U"] if args.strategy == "interval-guided" else ["theta", "coverage"]
-    missing = [f"--{name}" for name in required if getattr(args, name) is None]
-    if missing:
-        parser.error(f"the following arguments are required: {', '.join(missing)}")
-    if args.strategy == "hybrid":
-        if args.U is not None:
-            print("[WARNING] Option ignored by hybrid: --U")
-        if args.num_samples is not None:
-            parser.error("--num-samples is not supported by the hybrid strategy")
+    issues = check_config(config_from_args(args))
+    for issue in warnings_of(issues):
+        print(f"[WARNING] {issue.message(_option_name)}")
+    for issue in errors_of(issues):
+        parser.error(issue.message(_option_name))
 
 
 def build_strategy(args: argparse.Namespace):
-    if args.strategy == "interval-guided":
-        return create_strategy(
-            "interval-guided",
-            theta=args.theta,
-            coverage=args.coverage,
-            delta=args.delta,
-            U=args.U,
-            threads=60,
-        )
-    if args.strategy == "hybrid":
-        return create_strategy("hybrid", theta=args.theta, coverage=args.coverage, delta=args.delta)
-    return create_strategy("z3-baseline")
+    return build_config_strategy(config_from_args(args))
 
 
 def main() -> int:
     parser = build_arg_parser()
     args = parser.parse_args()
     validate_args(parser, args)
-
-    from smt_utils import extract_free_vars_with_type_from_smt2_file
-    from solver_utils import select_free_vars
-
-    if not args.file_path.exists():
-        raise SystemExit(f"[ERROR] SMT file not found: {args.file_path}")
-    if not args.file_path.is_file():
-        raise SystemExit(f"[ERROR] Path is not a file: {args.file_path}")
-
-    print("[INFO] Running InterSect")
-    print(f"[INFO] strategy  = {args.strategy}")
-    print(f"[INFO] file_path = {args.file_path}")
-    print(f"[INFO] theta     = {args.theta}")
-    print(f"[INFO] coverage  = {args.coverage}")
-    print(f"[INFO] delta     = {args.delta}")
-    print(f"[INFO] U         = {args.U}")
-    print(f"[INFO] timeout   = {args.timeout}")
-    if args.num_samples is not None:
-        print(f"[INFO] num_samples = {args.num_samples}")
-    if args.free_vars is not None:
-        print(f"[INFO] free_var  = {args.free_vars}")
-
-    free_vars = None
-    if args.free_vars is not None:
-        available_free_vars = extract_free_vars_with_type_from_smt2_file(args.file_path)
-        free_vars = select_free_vars(
-            available_free_vars,
-            keep=args.free_vars,
-            interactive=False,
-        )
-
-    SamplingContext(build_strategy(args)).run(
-        args.file_path,
-        free_vars=free_vars,
-        timeout=args.timeout,
-        num_samples=args.num_samples,
-    )
-    return 0
+    try:
+        return run_sampling(config_from_args(args))
+    except InputError as exc:
+        raise SystemExit(f"[ERROR] {exc}")
 
 
 if __name__ == "__main__":

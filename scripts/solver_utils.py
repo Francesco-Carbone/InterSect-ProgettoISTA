@@ -726,7 +726,32 @@ def create_mask_with_coverage(min_value, max_value, target_coverage, delta):
     # print("Coverage: ", mask_coverage)
     # print("Bands: ", merged)
     return merged
-    
+
+
+def create_mask_grid(min_value, max_value, target_coverage, delta):
+    """
+    Maschera "a griglia" (CR1): alternativa a create_mask_with_coverage.
+
+    Il dominio [min_value, max_value] si divide in fasce uguali larghe quanto
+    delta * cardinalita' (almeno 1) e si scelgono a caso tante fasce quante servono per la
+    copertura richiesta (in percentuale). La copertura e' quella richiesta a meno di una fascia,
+    per costruzione: non c'e' il ciclo che rigenera gli intervalli finche' copertura e test di
+    Kolmogorov-Smirnov non sono accettabili. Il compromesso: gli estremi degli intervalli stanno
+    su una griglia. Le fasce contigue si fondono con merge_intervals.
+    """
+    if min_value > max_value:
+        raise ValueError("min_value must be <= max_value")
+    cardinality = max_value - min_value + 1
+    band_width = max(1, int(cardinality * delta))
+    slots = max(1, (cardinality - 1) // band_width)
+    chosen_count = min(slots, max(1, round(slots * target_coverage / 100)))
+    chosen = random.sample(range(slots), chosen_count)
+    intervals = [
+        (min_value + i * band_width, min(max_value, min_value + (i + 1) * band_width))
+        for i in chosen
+    ]
+    return merge_intervals(intervals)
+
 
 
 def create_mask(min_value, max_value, num_intervals, width):

@@ -39,6 +39,7 @@ from smt_utils import (
     uniform_multiset,
 )
 from solver_utils import (
+    create_mask_grid,
     create_mask_with_coverage,
     run_z3_and_get_model,
 )
@@ -327,6 +328,7 @@ def intervalGuidedSampler(
     threads=None,
     num_samples=None,
     results_root=None,
+    mask_algorithm=None,
 ):
     """
     Typed sampler that always restarts from a fresh mask set after each save.
@@ -484,6 +486,7 @@ def intervalGuidedSampler(
                         use_recursive_string_helpers,
                         string_domain,
                         max_workers=threads,
+                        mask_algorithm=mask_algorithm,
                     )
 
                     if not mask_var_pairs:
@@ -698,11 +701,14 @@ def _reset_typed_tmp_formula(smt_filepath, tmp_filepath, assignment=None):
 
 
 def _build_typed_mask_entry(args):
-    var_name, var_type, lb, ub, coverage, delta, string_domain = args
+    var_name, var_type, lb, ub, coverage, delta, string_domain = args[:7]
+    mask_algorithm = args[7] if len(args) > 7 else None
     if not _is_mask_supported(var_type):
         return None
 
-    mask = _create_mask_for_type(var_type, lb, ub, coverage, delta, string_domain=string_domain)
+    mask = _create_mask_for_type(
+        var_type, lb, ub, coverage, delta, string_domain=string_domain, mask_algorithm=mask_algorithm
+    )
     return var_name, var_type, mask
 
 
@@ -714,6 +720,7 @@ def _generate_and_apply_typed_masks_parallel(
     use_recursive_string_helpers,
     string_domain,
     max_workers=None,
+    mask_algorithm=None,
 ):
     """
     Parallel two-phase variant:
@@ -729,7 +736,7 @@ def _generate_and_apply_typed_masks_parallel(
         return []
 
     task_args = [
-        (var_name, var_type, lb, ub, coverage, delta, string_domain)
+        (var_name, var_type, lb, ub, coverage, delta, string_domain, mask_algorithm)
         for (var_name, var_type, lb, ub) in supported_entries
     ]
 
@@ -1459,17 +1466,50 @@ class StringMaskStrategy(MaskStrategy):
         return _create_string_interval_mask(lb, ub, coverage, delta, string_domain=string_domain)
 
 
+class GridMaskStrategy(MaskStrategy):
+    """Maschera a griglia (CR1): vale per ogni tipo supportato, String compresa."""
+
+    def create(self, lb, ub, coverage, delta, string_domain=None):
+        return create_mask_grid(lb, ub, coverage, delta)
+
+
 _MASK_STRATEGIES = {"String": StringMaskStrategy()}
 _DEFAULT_MASK_STRATEGY = NumericMaskStrategy()
 
+# Registro degli algoritmi di maschera scelti per nome (CR1). "coverage" e' quello della CR2:
+# scelta per tipo (NumericMaskStrategy / StringMaskStrategy). Per aggiungerne uno: sottoclasse di
+# MaskStrategy e una riga qui.
+DEFAULT_MASK_ALGORITHM = "coverage"
+MASK_ALGORITHMS = {"grid": GridMaskStrategy()}
 
-def _mask_strategy_for(var_type):
-    return _MASK_STRATEGIES.get(var_type, _DEFAULT_MASK_STRATEGY)
+
+def create_mask_strategy(name=None, var_type=None):
+    """
+    Restituisce la strategia di maschera per l'algoritmo `name` (ValueError se sconosciuto).
+
+    Senza nome, o con "coverage", e' la scelta per tipo della CR2 (String o numerico, quindi
+    serve var_type); con un altro nome registrato in MASK_ALGORITHMS vale per ogni tipo.
+    """
+    if name is None or name == DEFAULT_MASK_ALGORITHM:
+        return _MASK_STRATEGIES.get(var_type, _DEFAULT_MASK_STRATEGY)
+    try:
+        return MASK_ALGORITHMS[name]
+    except KeyError:
+        raise ValueError(f"Unknown mask algorithm: {name!r}. Choose one of {mask_algorithm_names()}.") from None
 
 
-def _create_mask_for_type(var_type, lb, ub, coverage, delta, string_domain=None):
+def mask_algorithm_names():
+    """Nomi validi degli algoritmi di maschera, predefinito compreso."""
+    return sorted([DEFAULT_MASK_ALGORITHM, *MASK_ALGORITHMS])
+
+
+def _mask_strategy_for(var_type, algorithm=None):
+    return create_mask_strategy(algorithm, var_type)
+
+
+def _create_mask_for_type(var_type, lb, ub, coverage, delta, string_domain=None, mask_algorithm=None):
     string_domain = string_domain or _get_string_domain_config(54)
-    return _mask_strategy_for(var_type).create(lb, ub, coverage, delta, string_domain=string_domain)
+    return _mask_strategy_for(var_type, mask_algorithm).create(lb, ub, coverage, delta, string_domain=string_domain)
 
 
 def _mask_iteration_count(mask, var_type):

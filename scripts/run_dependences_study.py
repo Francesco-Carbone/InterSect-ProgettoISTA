@@ -15,60 +15,36 @@ gestione dei timeout e parametri personalizzabili.
 import argparse
 from pathlib import Path
 
+from app_core import run_directory_study
 from generate_ranked_linear_smt import parse_int_expr
 
 
 DEFAULT_COVERAGES = tuple(range(10, 100, 10))
 
 
-def _result_csv_path(smt_path: Path, coverage: int, results_suffix: str) -> Path:
-    benchmark_dir = smt_path.parent
-    results_dir = benchmark_dir.parent / (
-        benchmark_dir.name + "_results" + results_suffix + "_cov" + str(coverage)
-    )
-    return results_dir / smt_path.with_suffix(".csv").name
-
-
-def _iter_smt_files(benchmark_dir: Path) -> list[Path]:
-    return sorted(benchmark_dir.rglob("*.smt2"))
-
-
 def run_dependences_study(args: argparse.Namespace) -> int:
-    results_suffix = "_interval_guided_sampler"
-    executed = 0
-    skipped = 0
-    smt_files = _iter_smt_files(args.benchmark_dir)
     coverages = args.coverages
-
-    if not smt_files:
+    result = run_directory_study(
+        args.benchmark_dir,
+        coverages,
+        dict(
+            theta=args.theta,
+            delta=args.delta,
+            use_recursive_string_helpers=False,
+            timeout=args.timeout,
+            threads=args.threads,
+        ),
+        recursive=True,
+        force=args.force,
+    )
+    if result is None:
         print(f"No SMT files found under {args.benchmark_dir}")
         return 0
 
-    from solver_utils_typed import intervalGuidedSampler
-
-    for smt_path in smt_files:
-        for coverage in coverages:
-            result_csv = _result_csv_path(smt_path, coverage, results_suffix)
-            if result_csv.exists() and not args.force:
-                print(f"Skipping {smt_path} at coverage {coverage}: already processed.")
-                skipped += 1
-                continue
-
-            intervalGuidedSampler(
-                smt_path,
-                theta=args.theta,
-                coverage=coverage,
-                delta=args.delta,
-                use_recursive_string_helpers=False,
-                timeout=args.timeout,
-                threads=args.threads,
-            )
-            executed += 1
-
-    print(f"Found formulas: {len(smt_files)}")
+    print(f"Found formulas: {result.found}")
     print(f"Coverage values: {list(coverages)}")
-    print(f"Executed runs: {executed}")
-    print(f"Skipped runs: {skipped}")
+    print(f"Executed runs: {result.executed}")
+    print(f"Skipped runs: {result.skipped}")
     return 0
 
 
