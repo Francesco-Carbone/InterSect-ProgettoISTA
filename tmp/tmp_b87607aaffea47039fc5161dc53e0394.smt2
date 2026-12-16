@@ -1,0 +1,13 @@
+(set-logic QF_LIA)
+(declare-fun x () Int)
+(declare-fun y () Int)
+(assert (>= x 0))
+(assert (<= x 2))
+(assert (>= y 0))
+(assert (<= y 2))
+(assert (< x y))
+(assert (and
+    (= y 2)
+    (= x 0)
+))
+(check-sat)
